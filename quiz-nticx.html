@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quiz NTICx 4º año</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14213d">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#14213d;color:#14213d;min-height:100vh;padding:16px}
@@ -173,6 +177,7 @@ const MEZCLA = 15; // cantidad de preguntas en el modo "Todos los temas"
 
 // ============ De acá para abajo es el funcionamiento del juego ============
 const app = document.getElementById("app");
+let sinConexionListo = false;
 let nombre = "", tema = "", ronda = [], n = 0, aciertos = 0, errores = [];
 
 function el(etiqueta, texto, clase){
@@ -209,6 +214,9 @@ function inicio(){
     tema = sel.value;
     empezar();
   }, "principal"));
+  const estado = el("p", sinConexionListo ? "✔ Listo para usar sin internet" : "", "info");
+  estado.id = "estado";
+  app.append(estado);
 }
 
 function empezar(){
@@ -275,6 +283,16 @@ function final(){
 }
 
 inicio();
+
+// Guarda el juego en el dispositivo (solo funciona publicado con https)
+if ("serviceWorker" in navigator && location.protocol !== "file:"){
+  navigator.serviceWorker.register("sw.js");
+  navigator.serviceWorker.ready.then(() => {
+    sinConexionListo = true;
+    const estado = document.getElementById("estado");
+    if (estado) estado.textContent = "✔ Listo para usar sin internet";
+  });
+}
 </script>
 </body>
 </html>
