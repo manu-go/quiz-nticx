@@ -2,7 +2,7 @@
   "name": "Quiz NTICx 4º año",
   "short_name": "Quiz NTICx",
   "lang": "es-AR",
-  "start_url": "./quiz-nticx.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#14213d",

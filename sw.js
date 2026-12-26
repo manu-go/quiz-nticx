@@ -1,6 +1,6 @@
 // Guarda el quiz en el dispositivo para usarlo sin internet.
-const CACHE = "quiz-nticx-v1";
-const ARCHIVOS = ["quiz-nticx.html", "manifest.webmanifest", "icono-192.png", "icono-512.png"];
+const CACHE = "quiz-nticx-v2";
+const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(
