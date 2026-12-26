@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quiz NTICx 4º año</title>
+<title>Juegos NTICx 4º año</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213d">
 <link rel="icon" href="icono-192.png">
@@ -27,6 +27,19 @@
   .explica{margin-top:14px;padding:12px;border-radius:10px;background:#eef2ff;line-height:1.4}
   .puntaje{font-size:3rem;font-weight:800;text-align:center;margin:10px 0}
   li{margin-bottom:12px;line-height:1.4}
+  button.volver{width:auto;margin:0 0 12px;padding:8px 14px;font-size:.95rem}
+  button.juego{padding:20px;font-size:1.15rem;font-weight:600}
+  .grilla{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;max-width:320px;margin:0 auto}
+  .grilla div{aspect-ratio:1;background:#eef2ff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1.7rem}
+  .grilla div.pared{background:#14213d}
+  .programa{margin-top:12px;padding:10px;border:2px dashed #c9d1e3;border-radius:10px;font-size:1.3rem}
+  .programa small{display:block;font-size:.8rem;color:#51607f}
+  .fila{display:flex;gap:8px}
+  .fila button{text-align:center}
+  .tablero{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .tablero button{margin:0;min-height:84px;padding:3px;text-align:center;font-size:.8rem;overflow-wrap:anywhere}
+  button.abierta{background:#fff3d6;border-color:#fca311}
+  .objeto{font-size:1.8rem;font-weight:700;text-align:center;margin:20px 0}
 </style>
 </head>
 <body>
@@ -201,7 +214,7 @@ function boton(texto, accion, clase){
 }
 
 function inicio(){
-  app.replaceChildren(el("h1", "Quiz NTICx"), el("p", "4º año · Elegí un tema y poné a prueba lo que sabés."));
+  app.replaceChildren(botonMenu(), el("h1", "Quiz NTICx"), el("p", "4º año · Elegí un tema y poné a prueba lo que sabés."));
   const lNom = el("label", "Tu nombre"); lNom.htmlFor = "nombre";
   const inNom = el("input"); inNom.id = "nombre"; inNom.value = nombre; inNom.maxLength = 40;
   const lTema = el("label", "Tema"); lTema.htmlFor = "tema";
@@ -214,9 +227,6 @@ function inicio(){
     tema = sel.value;
     empezar();
   }, "principal"));
-  const estado = el("p", sinConexionListo ? "✔ Listo para usar sin internet" : "", "info");
-  estado.id = "estado";
-  app.append(estado);
 }
 
 function empezar(){
@@ -236,7 +246,7 @@ function pregunta(){
   const barra = el("div", undefined, "barra"), avance = el("div");
   avance.style.width = (n / ronda.length * 100) + "%";
   barra.append(avance);
-  app.replaceChildren(info, barra, el("h2", texto));
+  app.replaceChildren(botonMenu(), info, barra, el("h2", texto));
 
   const botones = mezclar(fila.slice(1, -1)).map(op => boton(op, function(){
     botones.forEach(b => { b.disabled = true; if (b.textContent === correcta) b.className = "bien"; });
@@ -260,6 +270,7 @@ function final(){
   const porc = Math.round(aciertos / ronda.length * 100);
   const mensaje = porc >= 80 ? "¡Excelente!" : porc >= 60 ? "¡Muy bien! Repasá los errores." : "A repasar y volver a intentar.";
   app.replaceChildren(
+    botonMenu(),
     el("h1", "Resultado de " + nombre),
     el("p", "Tema: " + tema + " · " + new Date().toLocaleDateString("es-AR")),
     el("div", aciertos + " / " + ronda.length, "puntaje"),
@@ -282,7 +293,205 @@ function final(){
   window.scrollTo(0, 0);
 }
 
-inicio();
+// =====================================================================
+// MENÚ PRINCIPAL
+// =====================================================================
+let turno = 0; // sirve para cancelar animaciones al salir de un juego
+
+function botonMenu(){ return boton("← Volver al menú", menu, "volver"); }
+
+function menu(){
+  turno++;
+  app.replaceChildren(el("h1", "Juegos NTICx"), el("p", "4º año · ¿A qué querés jugar?"));
+  [["❓ Quiz de preguntas", inicio],
+   ["🤖 Robot programable", () => robot(0)],
+   ["🃏 Memotest de conceptos", memotest],
+   ["🗂️ Clasificá", clasificar]
+  ].forEach(([texto, accion]) => app.append(boton(texto, accion, "juego")));
+  const estado = el("p", sinConexionListo ? "✔ Listo para usar sin internet" : "", "info");
+  estado.id = "estado";
+  app.append(estado);
+  window.scrollTo(0, 0);
+}
+
+// =====================================================================
+// ROBOT PROGRAMABLE
+// R = robot, M = meta, # = pared, . = libre. "max" = bloques permitidos.
+// =====================================================================
+const NIVELES = [
+  {max:2, mapa:[".....",".....","R...M",".....","....."]},
+  {max:3, mapa:["R....",".....",".....",".....","....M"]},
+  {max:3, mapa:["R.#..","..#..","..#..",".....","..#.M"]},
+  {max:5, mapa:["....M",".####",".....","####.","R...."]},
+  {max:5, mapa:["R..#.","##.#.","...#.",".###.","....M"]},
+  {max:6, mapa:["R.#M.",".##..","...#.","##...","....."]}
+];
+const PASOS = {"↑":[-1,0], "↓":[1,0], "←":[0,-1], "→":[0,1]};
+
+function robot(nivel){
+  const mi = ++turno;
+  const {mapa, max} = NIVELES[nivel];
+  let programa = [], corriendo = false, inicioF, inicioC;
+  mapa.forEach((fila, f) => { const c = fila.indexOf("R"); if (c >= 0){ inicioF = f; inicioC = c; } });
+
+  const grilla = el("div", undefined, "grilla");
+  const celdas = mapa.map(fila => [...fila].map(x => {
+    const d = el("div", undefined, x === "#" ? "pared" : "");
+    grilla.append(d);
+    return d;
+  }));
+  function dibujar(rf, rc){
+    celdas.forEach((fila, f) => fila.forEach((d, c) => {
+      d.textContent = (f === rf && c === rc) ? "🤖" : mapa[f][c] === "M" ? "🏁" : "";
+    }));
+  }
+  const lista = el("div", undefined, "programa");
+  const aviso = el("div", "Armá el programa y tocá Ejecutar.", "explica");
+  function mostrar(){
+    lista.textContent = programa.length
+      ? programa.map(b => b.d + (b.n > 1 ? "×" + b.n : "")).join("   ")
+      : "(programa vacío)";
+    lista.append(el("small", "  Bloques: " + programa.length + " de " + max));
+  }
+  function agregar(d){
+    if (corriendo) return;
+    if (programa.length >= max){ aviso.textContent = "No quedan bloques. Probá con Repetir o borrá."; return; }
+    programa.push({d, n:1}); mostrar();
+  }
+  const flechas = el("div", undefined, "fila");
+  Object.keys(PASOS).forEach(d => flechas.append(boton(d, () => agregar(d))));
+  const edicion = el("div", undefined, "fila");
+  edicion.append(
+    boton("🔁 Repetir", () => {
+      const u = programa[programa.length - 1];
+      if (!corriendo && u && u.n < 5){ u.n++; mostrar(); }
+    }),
+    boton("⌫ Borrar", () => { if (!corriendo){ programa.pop(); mostrar(); dibujar(inicioF, inicioC); } })
+  );
+
+  async function ejecutar(){
+    if (corriendo || !programa.length) return;
+    corriendo = true;
+    let f = inicioF, c = inicioC, choque = false;
+    dibujar(f, c);
+    aviso.textContent = "Ejecutando...";
+    for (const d of programa.flatMap(b => Array(b.n).fill(b.d))){
+      await new Promise(r => setTimeout(r, 300));
+      if (mi !== turno) return;
+      const nf = f + PASOS[d][0], nc = c + PASOS[d][1];
+      if (!mapa[nf] || !mapa[nf][nc] || mapa[nf][nc] === "#"){ choque = true; break; }
+      f = nf; c = nc; dibujar(f, c);
+      if (mapa[f][c] === "M") break;
+    }
+    corriendo = false;
+    if (mapa[f][c] === "M"){
+      const hayMas = nivel + 1 < NIVELES.length;
+      aviso.textContent = hayMas ? "✔ ¡Llegaste a la meta!" : "🏆 ¡Completaste todos los niveles!";
+      aviso.append(boton(hayMas ? "Siguiente nivel" : "Volver a empezar", () => robot(hayMas ? nivel + 1 : 0), "principal"));
+    } else {
+      aviso.textContent = (choque ? "✘ El robot chocó." : "✘ No llegó a la meta.") + " Revisá el programa (depurar) y probá otra vez.";
+    }
+  }
+
+  app.replaceChildren(botonMenu(), el("h2", "Robot · Nivel " + (nivel + 1) + " de " + NIVELES.length),
+    grilla, lista, flechas, edicion, boton("▶ Ejecutar", ejecutar, "principal"), aviso);
+  dibujar(inicioF, inicioC); mostrar();
+  window.scrollTo(0, 0);
+}
+
+// =====================================================================
+// MEMOTEST: ["Concepto", "Definición corta"]
+// =====================================================================
+const PARES = [
+  ["Hardware","Partes físicas"], ["Software","Programas"], ["CPU","Ejecuta instrucciones"],
+  ["RAM","Memoria temporal"], ["SSD","Guarda archivos"], ["Bit","0 o 1"], ["Byte","8 bits"],
+  ["Sensor","Capta el ambiente"], ["Actuador","Realiza la acción"], ["Domótica","Casa automatizada"],
+  ["Dato","Valor sin contexto"], ["Información","Datos con sentido"], ["Innovación","Cambio que mejora"],
+  ["Hipótesis","Explicación a probar"]
+];
+
+function memotest(){
+  const mi = ++turno;
+  const cartas = mezclar(mezclar(PARES).slice(0, 6).flatMap((p, i) => [{t:p[0], id:i}, {t:p[1], id:i}]));
+  let abierta = null, espera = false, hallados = 0, intentos = 0;
+  const info = el("p", "Intentos: 0", "info");
+  const tablero = el("div", undefined, "tablero");
+  const fin = el("div");
+  cartas.forEach(carta => {
+    const b = boton("?", () => {
+      if (espera || b.disabled || (abierta && abierta.b === b)) return;
+      b.textContent = carta.t; b.className = "abierta";
+      if (!abierta){ abierta = {b, id:carta.id}; return; }
+      const otra = abierta; abierta = null;
+      info.textContent = "Intentos: " + (++intentos);
+      if (otra.id === carta.id){
+        [b, otra.b].forEach(x => { x.disabled = true; x.className = "bien"; });
+        if (++hallados === 6) fin.append(
+          el("div", "🏆 " + (nombre ? nombre + ", c" : "C") + "ompletaste el memotest en " + intentos + " intentos.", "explica"),
+          boton("Jugar de nuevo", memotest, "principal"));
+      } else {
+        espera = true;
+        setTimeout(() => {
+          if (mi !== turno) return;
+          [b, otra.b].forEach(x => { x.textContent = "?"; x.className = ""; });
+          espera = false;
+        }, 1200);
+      }
+    });
+    tablero.append(b);
+  });
+  app.replaceChildren(botonMenu(), el("h2", "Memotest: uní concepto y definición"), info, tablero, fin);
+  window.scrollTo(0, 0);
+}
+
+// =====================================================================
+// CLASIFICÁ: cada elemento con su categoría
+// =====================================================================
+const CLASIFICACION = {
+  "Periféricos": {
+    "Entrada": ["Teclado","Mouse","Micrófono","Escáner","Cámara web"],
+    "Salida": ["Monitor","Impresora","Parlantes","Proyector","Auriculares"],
+    "Almacenamiento": ["Pendrive","Disco externo","Tarjeta SD","DVD"]
+  },
+  "Hardware o software": {
+    "Hardware": ["Placa madre","Memoria RAM","Procesador","Fuente","Monitor","Teclado"],
+    "Software": ["Linux","Navegador web","Antivirus","Planilla de cálculo","Driver","Videojuego"]
+  }
+};
+
+function clasificar(){
+  turno++;
+  app.replaceChildren(botonMenu(), el("h2", "Clasificá: elegí un desafío"));
+  Object.keys(CLASIFICACION).forEach(k => app.append(boton(k, () => jugarClasificar(k), "juego")));
+}
+
+function jugarClasificar(clave){
+  turno++;
+  const grupos = CLASIFICACION[clave];
+  const items = mezclar(Object.entries(grupos).flatMap(([cat, l]) => l.map(t => ({t, cat})))).slice(0, 10);
+  let i = 0, ok = 0;
+  function paso(){
+    if (i === items.length){
+      app.replaceChildren(botonMenu(), el("h2", clave + ": resultado" + (nombre ? " de " + nombre : "")),
+        el("div", ok + " / " + items.length, "puntaje"),
+        boton("Jugar de nuevo", () => jugarClasificar(clave), "principal"));
+      return;
+    }
+    const actual = items[i];
+    app.replaceChildren(botonMenu(), el("p", (i + 1) + " de " + items.length + " · Aciertos: " + ok, "info"),
+      el("div", actual.t, "objeto"));
+    const botones = Object.keys(grupos).map(cat => boton(cat, function(){
+      botones.forEach(b => { b.disabled = true; if (b.textContent === actual.cat) b.className = "bien"; });
+      if (cat === actual.cat) ok++; else this.className = "mal";
+      app.append(boton("Siguiente", () => { i++; paso(); }, "principal"));
+    }));
+    app.append(...botones);
+  }
+  paso();
+  window.scrollTo(0, 0);
+}
+
+menu();
 
 // Guarda el juego en el dispositivo (solo funciona publicado con https)
 if ("serviceWorker" in navigator && location.protocol !== "file:"){
